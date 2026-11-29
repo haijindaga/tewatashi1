@@ -1,5 +1,8 @@
-# Parameters of the task node. Joint order (rad):
-#   shoulder_pan, shoulder_lift, elbow, wrist_1, wrist_2, wrist_3
+# Parameters of the task node.
+# Poses: joint angles in RADIANS, written as decimals (-1.5708, not -90 / -2).
+#   order: shoulder_pan, shoulder_lift, elbow, wrist_1, wrist_2, wrist_3
+#   The operator panel's "task.yaml 形式でコピー" button prints this format.
+#   Allowed range: home +-180 deg per joint (tewatashi_task/motion.py).
 tewatashi_task:
   ros__parameters:
     # Always set explicitly; must be in (0, 0.3]. 0.1 = MoveIt Setup Assistant default.
@@ -15,9 +18,10 @@ tewatashi_task:
     target_object: hammer
     pose_names: [home, observe]
     pose:
-      # UR "up" pose = ur_moveit_config 'up' = SRDF group_state 'home'
-      home: [0.0, -1.5707, 0.0, -1.5707, 0.0, 0.0]
-      # PROVISIONAL. Tool pointing down, flange ~0.58 m above the table,
-      # ~0.34 m in front of the base (computed with UR7e DH parameters).
-      # Re-teach in the lab.
-      observe: [0.0, -1.9, 1.6, -1.27, -1.57, 0.0]
+      # Lab base pose [-90, -90, -90, -90, 90, -180] deg (= SRDF group_state 'home').
+      # Tool points down, flange ~0.49 m out to the side of the table, ~0.49 m
+      # above the base (UR7e DH parameters).
+      home: [-1.5708, -1.5708, -1.5708, -1.5708, 1.5708, -3.14159]
+      # PROVISIONAL [-90, -86, -85, -99, 90, -180] deg: home raised by ~6 cm,
+      # tool still pointing down. Re-teach in the lab (panel copy button).
+      observe: [-1.5708, -1.5010, -1.4835, -1.7279, 1.5708, -3.14159]

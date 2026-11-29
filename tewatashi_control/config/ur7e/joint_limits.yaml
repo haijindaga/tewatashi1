@@ -2,16 +2,18 @@
 #
 # Copied from ur_description 2.10.0 (config/ur7e/joint_limits.yaml, BSD-3-Clause)
 # and NARROWED on purpose:
-#   - shoulder_pan, shoulder_lift, wrist_1, wrist_2, wrist_3: +-180 deg
+#   - shoulder_pan, shoulder_lift, wrist_1, wrist_2, wrist_3: a 360 deg window
+#     centred on this cell's home pose [-90, -90, -90, -90, 90, -180] deg
 #     (the real joints allow +-360 deg). This follows the practice in UR's own
 #     configuration of artificially halving a joint range to avoid planning
-#     problems (see the elbow_joint comment below). Applying +-180 deg to the
-#     other joints is this project's choice, mainly to avoid full wrist turns
-#     that would wind the camera cable.
+#     problems (see the elbow_joint comment below). Centring the window on
+#     home is this project's choice: at most half a turn either way from home,
+#     so the wrist cannot wind the camera cable by a full turn.
 #   - elbow_joint: unchanged (+-180 deg, already limited by UR).
-# Keep tewatashi_moveit_config/config/joint_limits.yaml in sync.
+# Keep tewatashi_moveit_config/config/joint_limits.yaml and
+# tewatashi_task/motion.py (JOINT_LIMITS) in sync.
 #
-# NOTE: before starting the real robot, move it (pendant) into these ranges,
+# NOTE: before starting the real robot, move it (pendant) into these ranges (near home),
 # otherwise MoveIt reports the start state as out of bounds.
 #
 # Joints limits
@@ -31,9 +33,9 @@ joint_limits:
     has_position_limits: true
     has_velocity_limits: true
     max_effort: 150.0
-    max_position: !degrees  180.0
+    max_position: !degrees 90.0
     max_velocity: !degrees  180.0
-    min_position: !degrees -180.0
+    min_position: !degrees -270.0
   shoulder_lift_joint:
     # acceleration limits are not publicly available
     has_acceleration_limits: false
@@ -41,9 +43,9 @@ joint_limits:
     has_position_limits: true
     has_velocity_limits: true
     max_effort: 150.0
-    max_position: !degrees  180.0
+    max_position: !degrees 90.0
     max_velocity: !degrees  180.0
-    min_position: !degrees -180.0
+    min_position: !degrees -270.0
   elbow_joint:
     # acceleration limits are not publicly available
     has_acceleration_limits: false
@@ -61,7 +63,7 @@ joint_limits:
     #
     # Refer to https://github.com/ros-industrial/universal_robot/issues/265 for
     # more information.
-    max_position: !degrees  180.0
+    max_position: !degrees 180.0
     max_velocity: !degrees  180.0
     min_position: !degrees -180.0
   wrist_1_joint:
@@ -71,9 +73,9 @@ joint_limits:
     has_position_limits: true
     has_velocity_limits: true
     max_effort: 28.0
-    max_position: !degrees  180.0
+    max_position: !degrees 90.0
     max_velocity: !degrees  180.0
-    min_position: !degrees -180.0
+    min_position: !degrees -270.0
   wrist_2_joint:
     # acceleration limits are not publicly available
     has_acceleration_limits: false
@@ -81,9 +83,9 @@ joint_limits:
     has_position_limits: true
     has_velocity_limits: true
     max_effort: 28.0
-    max_position: !degrees  180.0
+    max_position: !degrees 270.0
     max_velocity: !degrees  180.0
-    min_position: !degrees -180.0
+    min_position: !degrees -90.0
   wrist_3_joint:
     # acceleration limits are not publicly available
     has_acceleration_limits: false
@@ -91,6 +93,6 @@ joint_limits:
     has_position_limits: true
     has_velocity_limits: true
     max_effort: 28.0
-    max_position: !degrees  180.0
+    max_position: !degrees 0.0
     max_velocity: !degrees  180.0
-    min_position: !degrees -180.0
+    min_position: !degrees -360.0

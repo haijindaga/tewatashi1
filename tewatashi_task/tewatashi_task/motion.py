@@ -6,12 +6,19 @@ because the ros2_control trajectory controller does not check joint limits.
 Planner: Pilz PTP (deterministic; the plan fails instead of moving when a
 collision is found on the path).
 
+Start state: the current joint positions are sent WITHOUT velocities, after
+waiting until the arm is still. pymoveit2 otherwise forwards the measured
+/joint_states velocities, and Pilz rejects any start velocity above 1e-8 rad/s
+("Trajectory Generator does not allow non-zero start velocity" ->
+INVALID_ROBOT_STATE), which happens on the real robot because of sensor noise.
+
 Scaling is always set explicitly. move_group treats a scaling factor of 0.0
 (the default in a raw MotionPlanRequest, and in pymoveit2) as 1.0, i.e. full
 speed (time_optimal_trajectory_generation.cpp, MoveIt 2 Humble). The 0.1
 default in joint_limits.yaml is only applied by RViz / MoveGroupInterface.
 """
 
+import math
 import threading
 import time
 
@@ -30,7 +37,35 @@ UR_JOINTS = [
 
 # Project limits on top of MoveIt's own checks.
 MAX_SCALING = 0.3
-JOINT_LIMIT_RAD = 3.14159
+
+# Position limits (rad). Must match both joint_limits.yaml files.
+# Rule: home pose +-180 deg for every joint (elbow: UR's own +-180 deg).
+# home = [-90, -90, -90, -90, 90, -180] deg.
+JOINT_LIMITS = {
+    "shoulder_pan_joint": (-4.71239, 1.57080),
+    "shoulder_lift_joint": (-4.71239, 1.57080),
+    "elbow_joint": (-3.14159, 3.14159),
+    "wrist_1_joint": (-4.71239, 1.57080),
+    "wrist_2_joint": (-1.57080, 4.71239),
+    "wrist_3_joint": (-6.28318, 0.0),
+}
+
+# "Still" = every joint slower than this (rad/s).
+STILL_VELOCITY = 0.01
+STILL_TIMEOUT_SEC = 3.0
+
+
+def limit_violations(names, positions):
+    """Return a list of 'joint=value (min..max deg)' strings, empty if all OK."""
+    out = []
+    for name, value in zip(names, positions):
+        low, high = JOINT_LIMITS[name]
+        if not low <= value <= high:
+            out.append(
+                f"{name}={math.degrees(value):.1f} deg "
+                f"(許容 {math.degrees(low):.0f}..{math.degrees(high):.0f} deg)"
+            )
+    return out
 
 
 class MotionError(RuntimeError):
@@ -79,14 +114,22 @@ class Motion:
         """Plan a PTP motion. Returns a JointTrajectory or raises MotionError."""
         if len(joint_positions) != len(UR_JOINTS):
             raise MotionError(f"expected {len(UR_JOINTS)} joint values, got {len(joint_positions)}")
-        for name, value in zip(UR_JOINTS, joint_positions):
-            if abs(value) > JOINT_LIMIT_RAD:
-                raise MotionError(f"{name}={value:.3f} rad is outside +-{JOINT_LIMIT_RAD} rad")
-        if self.current_joint_state() is None:
-            raise MotionError("no /joint_states received yet (is the driver running?)")
+        bad = limit_violations(UR_JOINTS, joint_positions)
+        if bad:
+            raise MotionError("目標姿勢が関節範囲外: " + ", ".join(bad))
+        start = self._still_positions()
+        bad = limit_violations(UR_JOINTS, start)
+        if bad:
+            raise MotionError(
+                "現在の姿勢が関節範囲外: " + ", ".join(bad)
+                + "。ティーチペンダントで範囲内（home 付近）に動かしてください"
+            )
 
         trajectory = self._moveit2.plan(
-            joint_positions=list(joint_positions), joint_names=UR_JOINTS, timeout_sec=15.0
+            joint_positions=list(joint_positions),
+            joint_names=UR_JOINTS,
+            start_joint_state=start,  # positions only, no velocities
+            timeout_sec=15.0,
         )
         if trajectory is None or not trajectory.points:
             raise MotionError(
@@ -94,6 +137,27 @@ class Motion:
             )
         self._show(trajectory)
         return trajectory
+
+    def _still_positions(self):
+        """Wait until the arm is still; return its joint positions (UR_JOINTS order)."""
+        deadline = time.monotonic() + STILL_TIMEOUT_SEC
+        while True:
+            msg = self.current_joint_state()
+            if msg is None:
+                raise MotionError("no /joint_states received yet (is the driver running?)")
+            index = {n: i for i, n in enumerate(msg.name)}
+            missing = [n for n in UR_JOINTS if n not in index]
+            if missing:
+                raise MotionError(f"/joint_states has no {missing}")
+            positions = [msg.position[index[n]] for n in UR_JOINTS]
+            moving = len(msg.velocity) == len(msg.name) and any(
+                abs(msg.velocity[index[n]]) > STILL_VELOCITY for n in UR_JOINTS
+            )
+            if not moving:
+                return positions
+            if time.monotonic() > deadline:
+                raise MotionError("ロボットが静止しないため計画できません")
+            time.sleep(0.05)
 
     def _show(self, trajectory):
         """Draw the plan in RViz (MotionPlanning > Planned Path)."""

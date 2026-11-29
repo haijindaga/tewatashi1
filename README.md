@@ -84,6 +84,9 @@ ros2 launch tewatashi_bringup bringup.launch.py          # 模擬ハードウェ
 4. おかしいと思ったら **「停止」（または Esc キー）**。やり直すときは「初期位置へ」→「スタート」
 5. 終わるときはターミナルで Ctrl+C
 
+姿勢（home・観察姿勢）は `tewatashi_task/config/task.yaml` に **ラジアンの小数** で書きます（-90° → `-1.5708`）。
+パネルの「task.yaml 形式でコピー」で今の関節角度をこの形式で写せます。
+
 パネル右側は YASMIN の状態機械ビューア（いまどの段階か）です。
 
 ### カメラなしで認識を試す（写真をカメラの代わりに流す）
@@ -185,7 +188,7 @@ python3 ~/projects/handover_ws/src/tewatashi1/tools/handeye_to_urdf.py
 
 | 対策 | 場所 | 出典・根拠 |
 |---|---|---|
-| 関節範囲を ±180° に制限（肘は UR 標準で ±180°） | `tewatashi_control/config/ur7e/joint_limits.yaml`、`tewatashi_moveit_config/config/joint_limits.yaml` | UR 標準は肘以外 ±360°。ケーブル巻き込み・無理な姿勢を避けるための本プロジェクトの選択 |
+| 関節範囲を home ±180° に制限（home = [-90, -90, -90, -90, 90, -180]°。肘は UR 標準の ±180°） | `tewatashi_control/config/ur7e/joint_limits.yaml`、`tewatashi_moveit_config/config/joint_limits.yaml`、`motion.py` の `JOINT_LIMITS`（3 か所をそろえる） | UR 標準は肘以外 ±360°。home から半回転以上回さない（カメラケーブルの巻き込み防止）ための本プロジェクトの選択。起動前にペンダントで home 付近に動かしておく |
 | 速度・加速度 10% | `tewatashi_moveit_config/config/joint_limits.yaml` | MoveIt Setup Assistant の既定値 |
 | 机・グリッパ・カメラを衝突モデルに入れる | `tewatashi_description/urdf/tewatashi_cell_macro.xacro` | UR 公式チュートリアル（my_robot_cell） |
 | 起動既定は模擬ハードウェア | `tewatashi_control/launch/start_robot.launch.py` | 本プロジェクトの選択 |
@@ -193,6 +196,7 @@ python3 ~/projects/handover_ws/src/tewatashi1/tools/handeye_to_urdf.py
 | 速度倍率をプログラムから必ず明示（0 < 倍率 ≤ 0.3） | `tewatashi_task/config/task.yaml`、`motion.py` | move_group は倍率 0.0 を **1.0（最高速）** として扱う（MoveIt 2 Humble の TOTG 実装）。`joint_limits.yaml` の 0.1 は RViz 等からの操作にしか効かない |
 | 動作前に計画を RViz に表示して承認 | `tewatashi_task`（実機では外せない） | MoveIt チュートリアルの「次へ」で進める確認と同じ考え方 |
 | Pilz PTP で計画（毎回同じ動き、衝突があれば動かない） | `motion.py` | Pilz industrial motion planner |
+| 計画はロボットが静止してから、速度なしの開始姿勢で行う | `motion.py` | Pilz は開始速度が 0 でないと拒否する（実機のセンサ雑音で起きる） |
 | 停止ボタン・Esc | 操作パネル → `~/stop` | ソフトウェア停止（軌道実行の取り消し）。非常時はペンダントの非常停止 |
 | Web 系はすべて 127.0.0.1 のみで待ち受け | `tewatashi_bringup/launch/bringup.launch.py` | 研究室ネットワークからロボットを操作されないため |
 | 最後の砦 | ペンダントの Safety 設定・非常停止 | UR マニュアル |

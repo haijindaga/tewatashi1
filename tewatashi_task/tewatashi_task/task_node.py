@@ -22,6 +22,7 @@ import threading
 import time
 
 import rclpy
+from rcl_interfaces.msg import ParameterDescriptor
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup, ReentrantCallbackGroup
 from rclpy.executors import ExternalShutdownException, MultiThreadedExecutor
 from rclpy.node import Node
@@ -33,7 +34,13 @@ from yasmin import Blackboard, StateMachine
 from yasmin_ros import set_ros_loggers
 from yasmin_viewer import YasminViewerPub
 
-from tewatashi_task.motion import Motion
+from tewatashi_task.motion import Motion, MotionError
+
+# Same values as config/task.yaml (used only if the yaml is not loaded).
+DEFAULT_POSES = {
+    "home": [-1.5708, -1.5708, -1.5708, -1.5708, 1.5708, -3.14159],
+    "observe": [-1.5708, -1.5010, -1.4835, -1.7279, 1.5708, -3.14159],
+}
 from tewatashi_interfaces.srv import Segment
 from tewatashi_task.states import (
     ABORTED, CANCELED, NO_CAMERA, NOT_FOUND, SUCCEEDED, CaptureImage, MoveToPose, SegmentObject,
@@ -54,6 +61,8 @@ class TaskContext:
         self._approve = threading.Event()
 
     def pose(self, name):
+        if name not in self._owner.poses:
+            raise MotionError(f"pose.{name} が正しく設定されていません（task.yaml を確認）")
         return self._owner.poses[name]
 
     def log(self, text, error=False):
@@ -114,8 +123,12 @@ class TaskNode(Node):
         self.declare_parameter("image_topic", "/camera/camera/color/image_raw")
         self.declare_parameter("target_object", "hammer")
         self.declare_parameter("pose_names", ["home", "observe"])
-        self.declare_parameter("pose.home", [0.0, -1.5707, 0.0, -1.5707, 0.0, 0.0])
-        self.declare_parameter("pose.observe", [0.0, -1.9, 1.6, -1.27, -1.57, 0.0])
+        # Poses are joint angles in RADIANS (task.yaml). Declared with dynamic
+        # typing so that an integer list does not kill the node; the values are
+        # checked in _read_poses() and again before every plan.
+        any_type = ParameterDescriptor(dynamic_typing=True)
+        for name in self.get_parameter("pose_names").value:
+            self.declare_parameter(f"pose.{name}", DEFAULT_POSES.get(name), any_type)
 
         p = self.get_parameter
         self.fake = p("use_fake_hardware").value
@@ -123,7 +136,7 @@ class TaskNode(Node):
         if not self.fake and not self.require_approval:
             self.get_logger().warn("require_approval is forced to true on real hardware")
             self.require_approval = True
-        self.poses = {n: list(p(f"pose.{n}").value) for n in p("pose_names").value}
+        self.poses, pose_errors = self._read_poses(p("pose_names").value)
 
         self.motion_group = ReentrantCallbackGroup()
         self.motion = Motion(
@@ -169,10 +182,34 @@ class TaskNode(Node):
 
         mode = "模擬ハードウェア" if self.fake else "実機"
         self.add_log(f"起動しました（{mode}、速度 {p('velocity_scaling').value:.0%}）")
+        for text in pose_errors:
+            self.add_log(text, error=True)
         if p("home_on_startup").value:
             self._startup_timer = self.create_timer(
                 2.0, self._startup_home, callback_group=srv_group
             )
+
+    def _read_poses(self, names):
+        """Read pose.<name> parameters. Returns (poses, error texts)."""
+        poses, errors = {}, []
+        for name in names:
+            value = self.get_parameter(f"pose.{name}").value
+            try:
+                joints = [float(v) for v in value]
+            except (TypeError, ValueError):
+                errors.append(f"pose.{name} が数値のリストではありません: {value}")
+                continue
+            if len(joints) != 6:
+                errors.append(f"pose.{name} は 6 個の値が必要です（{len(joints)} 個）")
+                continue
+            if any(abs(v) > 6.2832 for v in joints):
+                errors.append(
+                    f"pose.{name} = {value} は度で書かれているようです。"
+                    "task.yaml にはラジアンで書いてください（例: -90 度 → -1.5708）"
+                )
+                continue
+            poses[name] = joints
+        return poses, errors
 
     # ---------------------------------------------------------------- machines
     def _build_task_sm(self, image_topic):
@@ -295,7 +332,12 @@ class TaskNode(Node):
         stamp = time.strftime("%H:%M:%S")
         with self._lock:
             self._log.append({"t": stamp, "text": text, "error": error})
-        (self.get_logger().error if error else self.get_logger().info)(text)
+        # One call site per severity: rclpy raises "Logger severity cannot be
+        # changed between calls" if the same line logs at two levels.
+        if error:
+            self.get_logger().error(text)
+        else:
+            self.get_logger().info(text)
         self.publish_status()
 
     def set_waiting(self, text):
