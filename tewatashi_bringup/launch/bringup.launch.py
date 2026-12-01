@@ -2,13 +2,17 @@
 
   ros2 launch tewatashi_bringup bringup.launch.py                 # mock hardware
   ros2 launch tewatashi_bringup bringup.launch.py \
-      use_fake_hardware:=false robot_ip:=<IP> kinematics_params_file:=<yaml>
+      use_fake_hardware:=false robot_ip:=<IP> kinematics_params_file:=<yaml> \
+      use_camera:=true
 
 Started:
   driver (ur_robot_driver via tewatashi_control), move_group, RViz,
   task node (YASMIN), SAM3 server (perception venv), yasmin_viewer,
   web_video_server (images for the panel), rosbridge, and a static web server for
   the operator panel at http://127.0.0.1:8080 .
+  With use_camera:=true also the D435 (realsense2_camera): colour and depth
+  aligned to colour under /camera/camera/... . The driver publishes the optical
+  frames below camera_link; the URDF gives tool0 -> camera_link.
 All network services listen on 127.0.0.1 only.
 """
 
@@ -43,6 +47,8 @@ def generate_launch_description():
             description="Calibration extracted with ur_calibration (real robot)"),
         DeclareLaunchArgument("panel_port", default_value="8080"),
         DeclareLaunchArgument("open_browser", default_value="true"),
+        DeclareLaunchArgument("use_camera", default_value="false",
+                              description="start the wrist D435 (realsense2_camera)"),
         DeclareLaunchArgument("use_perception", default_value="true",
                               description="start the perception nodes (needs the venv)"),
         DeclareLaunchArgument(
@@ -66,6 +72,20 @@ def generate_launch_description():
         PythonLaunchDescriptionSource(os.path.join(moveit, "launch", "move_group.launch.py")))
     rviz = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(os.path.join(moveit, "launch", "moveit_rviz.launch.py")))
+
+    realsense = get_package_share_directory("realsense2_camera")
+    # camera_name "camera" -> frames camera_link, camera_color_optical_frame, ...
+    # (camera_link is the URDF link on the wrist), topics /camera/camera/... .
+    camera = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(os.path.join(realsense, "launch", "rs_launch.py")),
+        launch_arguments={
+            "camera_name": "camera",
+            "camera_namespace": "camera",
+            "enable_depth": "true",
+            "align_depth.enable": "true",
+        }.items(),
+        condition=IfCondition(LaunchConfiguration("use_camera")),
+    )
 
     task_node = Node(
         package="tewatashi_task",
@@ -117,5 +137,5 @@ def generate_launch_description():
     )
 
     return LaunchDescription(
-        args + [driver, move_group, rviz, task_node, sam3, viewer, video, rosbridge, panel_server, browser]
+        args + [driver, move_group, rviz, camera, task_node, sam3, viewer, video, rosbridge, panel_server, browser]
     )

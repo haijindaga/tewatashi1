@@ -184,6 +184,27 @@ ros2 launch tewatashi_bringup handeye_calibrate.launch.py \
 python3 ~/projects/handover_ws/src/tewatashi1/tools/handeye_to_urdf.py
 ```
 
+## 実機のカメラ画像を録って、家でシミュレーションに使う
+
+実機で `use_camera:=true` を付けて起動し、観察姿勢で物体を置いたシーンを録画します（1 シーン 3 秒ほど、約 150 MB）。
+観察姿勢は先に教示して `task.yaml` に入れておきます（家では模擬ロボットを同じ姿勢に動かして再生するため）。
+
+```bash
+ros2 bag record -o ~/bags/scene01 \
+  /camera/camera/color/image_raw /camera/camera/color/camera_info \
+  /camera/camera/aligned_depth_to_color/image_raw /camera/camera/aligned_depth_to_color/camera_info \
+  /joint_states
+```
+
+家では模擬ハードウェアで起動し、観察姿勢へ動かしてから、カメラの話題だけ再生します
+（`/joint_states` は記録の確認用。再生すると模擬ロボットとぶつかるので流さない）：
+
+```bash
+ros2 bag play ~/bags/scene01 --loop --topics \
+  /camera/camera/color/image_raw /camera/camera/color/camera_info \
+  /camera/camera/aligned_depth_to_color/image_raw /camera/camera/aligned_depth_to_color/camera_info
+```
+
 ## 安全のための設定（どこに何があるか）
 
 | 対策 | 場所 | 出典・根拠 |
