@@ -22,6 +22,6 @@ tewatashi_task:
       # Tool points down, flange ~0.49 m out to the side of the table, ~0.49 m
       # above the base (UR7e DH parameters).
       home: [-1.5708, -1.5708, -1.5708, -1.5708, 1.5708, -3.14159]
-      # PROVISIONAL [-90, -86, -85, -99, 90, -180] deg: home raised by ~6 cm,
-      # tool still pointing down. Re-teach in the lab (panel copy button).
-      observe: [-1.5708, -1.5010, -1.4835, -1.7279, 1.5708, -3.14159]
+      # Taught in the lab [-0.56, -90.21, -90.45, -90.76, 90.09, -180.73] deg:
+      # camera above the table centre, 0.38 m above the table, looking down.
+      observe: [-0.0097, -1.5744, -1.5786, -1.5841, 1.5723, -3.1542]

@@ -228,8 +228,8 @@ ros2 bag play ~/bags/scene01 --loop --topics \
 
 `tewatashi_description/urdf/tewatashi_cell_macro.xacro` の引数：
 
-- [x] 机：ロボット周り 2 m × 2 m の板として、高さ `table_top_z` = 0.09 m（カメラの深度から測った 0.079 m＋余裕）
-- [ ] フランジから閉じた指先までの長さ（今は推定 0.25 m。`tcp_offset_z` とグリッパ外形）
+- [x] 机：指先で触った角 2 点から位置と大きさ、カメラの深度から高さ（0.079 m、モデルは余裕込み 0.085 m）。ロボットの立つ面は z = 0 の板
+- [ ] フランジから閉じた指先までの長さ（今は推定 0.245 m。定規で確認して `tcp_offset_z` とグリッパ外形を直す）
 - [ ] フランジから指先中心までの距離（`tcp_offset_z`、2F-85 単体なら約 0.174 m＋カップリング）
 - [x] カメラ取付位置・向き（`camera_mount_xyz`, `camera_mount_rpy`）→ ハンドアイ校正の結果を反映済み（フランジ→カメラ 76 mm、定規と一致）
 - [ ] 観察姿勢 `observe`（`tewatashi_task/config/task.yaml`、いまは計算で決めた仮の値）

@@ -39,7 +39,7 @@ from tewatashi_task.motion import Motion, MotionError
 # Same values as config/task.yaml (used only if the yaml is not loaded).
 DEFAULT_POSES = {
     "home": [-1.5708, -1.5708, -1.5708, -1.5708, 1.5708, -3.14159],
-    "observe": [-1.5708, -1.5010, -1.4835, -1.7279, 1.5708, -3.14159],
+    "observe": [-0.0097, -1.5744, -1.5786, -1.5841, 1.5723, -3.1542],
 }
 from tewatashi_interfaces.srv import Segment
 from tewatashi_task.states import (

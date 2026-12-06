@@ -6,11 +6,13 @@
   Structure follows Universal_Robots_ROS2_Tutorials/my_robot_cell
   (my_robot_cell_macro.xacro, BSD-3-Clause, see third_party/).
 
-  Table: modelled as one large plate around the robot (2 m x 2 m), so moving
-  the real table does not matter; only its height does. table_top_z = 0.09 m:
-  the table plane measured with the calibrated wrist D435 (plane fit of the
-  depth image, 2026-12) is 0.079 m above the robot base frame, residual 0.9 mm,
-  tilt 1 deg; about 1 cm is added for depth/calibration error and the tilt.
+  Table (measured 2026-12): corners touched with the fingertips at
+  base_link (-0.323, 0.546) and (-0.805, -0.313) -> 0.483 m x 0.859 m, centre
+  (-0.564, 0.116); edges assumed parallel to the base_link axes; 2 cm added on
+  each side. Height: plane fit of the calibrated D435 depth image looking at
+  the table centre, 0.079 m above the robot base frame (residual 0.9 mm);
+  table_top_z 0.085 m with margin. The two corners differ by 3 mm in height.
+  Stand: the robot stands on a surface at z = 0, modelled as a 2 m x 2 m plate.
   PROVISIONAL VALUES: gripper/camera envelopes and TCP offset are
   placeholders. Measure them in the lab and change the
   macro arguments (see README.md).
@@ -29,13 +31,13 @@
     physical_parameters_file
     visual_parameters_file
     tf_prefix:=''
-    table_size_x:=2.0
-    table_size_y:=2.0
+    table_size_x:=0.52
+    table_size_y:=0.90
     table_thickness:=0.05
-    table_center_x:=0.0
-    table_center_y:=0.0
-    table_top_z:=0.09
-    tcp_offset_z:=0.25
+    table_center_x:=-0.564
+    table_center_y:=0.116
+    table_top_z:=0.085
+    tcp_offset_z:=0.245
     camera_mount_xyz:='0.0229 0.0678 0.0249'
     camera_mount_rpy:='0.3485 -1.5475 -1.9085'
     ">
@@ -80,6 +82,28 @@
       <origin xyz="${table_center_x} ${table_center_y} ${table_top_z}" rpy="0 0 0"/>
     </joint>
 
+    <!-- Surface the robot stands on (top at z = 0). -->
+    <link name="robot_stand">
+      <visual>
+        <origin xyz="0 0 -0.025" rpy="0 0 0"/>
+        <geometry>
+          <box size="2.0 2.0 0.05"/>
+        </geometry>
+        <material name="tewatashi_table_gray"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 -0.025" rpy="0 0 0"/>
+        <geometry>
+          <box size="2.0 2.0 0.05"/>
+        </geometry>
+      </collision>
+    </link>
+    <joint name="world_to_robot_stand" type="fixed">
+      <parent link="${parent}"/>
+      <child link="robot_stand"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+    </joint>
+
     <!-- UR arm from the official description (no ros2_control tag here;
          the control package adds it, as in the official tutorial). -->
     <xacro:ur_robot
@@ -98,10 +122,9 @@
     <!--
       Gripper: simplified collision envelope of a Robotiq 2F-85 with coupling.
       Deliberately a bit larger than the real gripper (conservative).
-      Length: flange -> closed fingertips is not measured yet. Two estimates
-      disagree (~0.25 m from the camera table height, ~0.32 m if the touched
-      surface is the robot mounting plane), so the envelope conservatively
-      reaches 0.34 m. Measure with a ruler and correct (also tcp_offset_z).
+      Length: flange -> closed fingertips about 0.245 m (fingertips on the
+      table corners at flange heights 0.322 / 0.325 m, table at 0.079 m).
+      Envelope to 0.27 m. Confirm with a ruler.
       To be replaced by robotiq_description once the gripper connection
       method (URCap socket or tool communication) is decided.
     -->
@@ -120,16 +143,16 @@
         </geometry>
       </collision>
       <visual>
-        <origin xyz="0 0 0.235" rpy="0 0 0"/>
+        <origin xyz="0 0 0.20" rpy="0 0 0"/>
         <geometry>
-          <box size="0.12 0.03 0.21"/>
+          <box size="0.12 0.03 0.14"/>
         </geometry>
         <material name="tewatashi_gripper_dark"/>
       </visual>
       <collision>
-        <origin xyz="0 0 0.235" rpy="0 0 0"/>
+        <origin xyz="0 0 0.20" rpy="0 0 0"/>
         <geometry>
-          <box size="0.12 0.035 0.21"/>
+          <box size="0.12 0.035 0.14"/>
         </geometry>
       </collision>
     </link>
