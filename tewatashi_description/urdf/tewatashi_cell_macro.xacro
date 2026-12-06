@@ -6,8 +6,13 @@
   Structure follows Universal_Robots_ROS2_Tutorials/my_robot_cell
   (my_robot_cell_macro.xacro, BSD-3-Clause, see third_party/).
 
-  PROVISIONAL VALUES: table size, robot position, gripper/camera envelopes
-  and TCP offset are placeholders. Measure them in the lab and change the
+  Table: modelled as one large plate around the robot (2 m x 2 m), so moving
+  the real table does not matter; only its height does. table_top_z = 0.09 m:
+  the table plane measured with the calibrated wrist D435 (plane fit of the
+  depth image, 2026-12) is 0.079 m above the robot base frame, residual 0.9 mm,
+  tilt 1 deg; about 1 cm is added for depth/calibration error and the tilt.
+  PROVISIONAL VALUES: gripper/camera envelopes and TCP offset are
+  placeholders. Measure them in the lab and change the
   macro arguments (see README.md).
   Camera mount pose: from hand-eye calibration (easy_handeye2, eye-in-hand,
   2026-12, tools/handeye_to_urdf.py). Flange -> camera_link 76 mm, matching a
@@ -24,12 +29,13 @@
     physical_parameters_file
     visual_parameters_file
     tf_prefix:=''
-    table_size_x:=1.2
-    table_size_y:=0.8
+    table_size_x:=2.0
+    table_size_y:=2.0
     table_thickness:=0.05
-    table_center_x:=0.35
+    table_center_x:=0.0
     table_center_y:=0.0
-    tcp_offset_z:=0.174
+    table_top_z:=0.09
+    tcp_offset_z:=0.25
     camera_mount_xyz:='0.0229 0.0678 0.0249'
     camera_mount_rpy:='0.3485 -1.5475 -1.9085'
     ">
@@ -44,7 +50,7 @@
       <color rgba="0.75 0.75 0.78 1.0"/>
     </material>
 
-    <!-- The robot base sits on the table top. World origin = robot base. -->
+    <!-- World origin = robot base frame (bottom of the robot base). -->
     <link name="robot_mount"/>
     <joint name="world_to_robot_mount" type="fixed">
       <parent link="${parent}"/>
@@ -52,7 +58,7 @@
       <origin xyz="0 0 0" rpy="0 0 0"/>
     </joint>
 
-    <!-- Table: a box whose top surface is at z = 0 -->
+    <!-- Table: a box whose top surface is at z = table_top_z (link frame on the top) -->
     <link name="table">
       <visual>
         <origin xyz="0 0 ${-table_thickness / 2}" rpy="0 0 0"/>
@@ -71,7 +77,7 @@
     <joint name="world_to_table" type="fixed">
       <parent link="${parent}"/>
       <child link="table"/>
-      <origin xyz="${table_center_x} ${table_center_y} 0" rpy="0 0 0"/>
+      <origin xyz="${table_center_x} ${table_center_y} ${table_top_z}" rpy="0 0 0"/>
     </joint>
 
     <!-- UR arm from the official description (no ros2_control tag here;
@@ -92,6 +98,9 @@
     <!--
       Gripper: simplified collision envelope of a Robotiq 2F-85 with coupling.
       Deliberately a bit larger than the real gripper (conservative).
+      Length: flange -> closed fingertips estimated at about 0.25 m (fingertip
+      touching the table at a flange height of 0.325 m, table at ~0.075-0.08 m),
+      so the envelope reaches 0.27 m. Measure with a ruler and correct.
       To be replaced by robotiq_description once the gripper connection
       method (URCap socket or tool communication) is decided.
     -->
@@ -110,16 +119,16 @@
         </geometry>
       </collision>
       <visual>
-        <origin xyz="0 0 0.155" rpy="0 0 0"/>
+        <origin xyz="0 0 0.20" rpy="0 0 0"/>
         <geometry>
-          <box size="0.12 0.03 0.05"/>
+          <box size="0.12 0.03 0.14"/>
         </geometry>
         <material name="tewatashi_gripper_dark"/>
       </visual>
       <collision>
-        <origin xyz="0 0 0.155" rpy="0 0 0"/>
+        <origin xyz="0 0 0.20" rpy="0 0 0"/>
         <geometry>
-          <box size="0.12 0.035 0.05"/>
+          <box size="0.12 0.035 0.14"/>
         </geometry>
       </collision>
     </link>
