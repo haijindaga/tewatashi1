@@ -6,9 +6,12 @@
   Structure follows Universal_Robots_ROS2_Tutorials/my_robot_cell
   (my_robot_cell_macro.xacro, BSD-3-Clause, see third_party/).
 
-  PROVISIONAL VALUES: table size, robot position, gripper/camera envelopes,
-  TCP offset and camera mount pose are placeholders. Measure them in the lab
-  and change the macro arguments (see README.md).
+  PROVISIONAL VALUES: table size, robot position, gripper/camera envelopes
+  and TCP offset are placeholders. Measure them in the lab and change the
+  macro arguments (see README.md).
+  Camera mount pose: from hand-eye calibration (easy_handeye2, eye-in-hand,
+  2026-12, tools/handeye_to_urdf.py). Flange -> camera_link 76 mm, matching a
+  ruler measurement (76 mm).
 -->
 <robot xmlns:xacro="http://ros.org/wiki/xacro">
   <xacro:include filename="$(find ur_description)/urdf/ur_macro.xacro"/>
@@ -27,8 +30,8 @@
     table_center_x:=0.35
     table_center_y:=0.0
     tcp_offset_z:=0.174
-    camera_mount_xyz:='0.0 -0.07 0.04'
-    camera_mount_rpy:='-1.5708 -1.5708 0.0'
+    camera_mount_xyz:='0.0229 0.0678 0.0249'
+    camera_mount_rpy:='0.3485 -1.5475 -1.9085'
     ">
 
     <material name="tewatashi_table_gray">
@@ -139,19 +142,22 @@
       bracket at the side of the gripper. Only the mounting frame
       "camera_link" is defined here; the realsense2_camera driver publishes
       the optical frames below camera_link itself, so they must not be
-      duplicated in this URDF. The bracket pose is a placeholder until
-      hand-eye calibration.
+      duplicated in this URDF. camera_link is the depth origin (left imager),
+      17.5 mm from the housing centre (realsense2_description _d435.urdf.xacro),
+      hence the envelope offset in y. The pitch of the mount rpy is close to
+      -90 deg, so roll and yaw are not meaningful on their own; only the
+      rotation as a whole is (1.5 deg from the nominal mount).
     -->
     <link name="camera_link">
       <visual>
-        <origin xyz="-0.0125 0 0" rpy="0 0 0"/>
+        <origin xyz="-0.0125 -0.0175 0" rpy="0 0 0"/>
         <geometry>
           <box size="0.025 0.09 0.025"/>
         </geometry>
         <material name="tewatashi_camera_silver"/>
       </visual>
       <collision>
-        <origin xyz="-0.0125 0 0" rpy="0 0 0"/>
+        <origin xyz="-0.0125 -0.0175 0" rpy="0 0 0"/>
         <geometry>
           <box size="0.03 0.095 0.03"/>
         </geometry>

@@ -230,7 +230,7 @@ ros2 bag play ~/bags/scene01 --loop --topics \
 
 - [ ] 机の大きさ・ロボット基台からの位置（`table_size_*`, `table_center_*`）
 - [ ] フランジから指先中心までの距離（`tcp_offset_z`、2F-85 単体なら約 0.174 m＋カップリング）
-- [ ] カメラ取付位置・向き（`camera_mount_xyz`, `camera_mount_rpy`）→ 後でハンドアイ校正で置き換え
+- [x] カメラ取付位置・向き（`camera_mount_xyz`, `camera_mount_rpy`）→ ハンドアイ校正の結果を反映済み（フランジ→カメラ 76 mm、定規と一致）
 - [ ] 観察姿勢 `observe`（`tewatashi_task/config/task.yaml`、いまは計算で決めた仮の値）
 
 ロボット・PC 側：
