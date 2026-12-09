@@ -186,14 +186,11 @@ python3 ~/projects/handover_ws/src/tewatashi1/tools/handeye_to_urdf.py
 
 ## 実機のカメラ画像を録って、家でシミュレーションに使う
 
-実機で `use_camera:=true` を付けて起動し、観察姿勢で物体を置いたシーンを録画します（1 シーン 3 秒ほど、約 150 MB）。
-観察姿勢は先に教示して `task.yaml` に入れておきます（家では模擬ロボットを同じ姿勢に動かして再生するため）。
+実機で `use_camera:=true` を付けて起動し、観察姿勢で物体を置いたシーンを録画します。
+観察姿勢は先に教示して `task.yaml` に入れておきます。録画にはスクリプトを使います（3 秒、zstd 圧縮で 1 シーン約 80 MB。圧縮なしだと約 300 MB）：
 
 ```bash
-ros2 bag record -o ~/bags/scene01 \
-  /camera/camera/color/image_raw /camera/camera/color/camera_info \
-  /camera/camera/aligned_depth_to_color/image_raw /camera/camera/aligned_depth_to_color/camera_info \
-  /joint_states
+~/projects/handover_ws/src/tewatashi1/tools/record_scene.sh mug_h000     # ~/bagstest/mug_h000 に保存
 ```
 
 家では、録画を再生してロボットの姿勢・カメラ画像・点群を RViz で見ます（ロボットもドライバも MoveIt も不要）。
