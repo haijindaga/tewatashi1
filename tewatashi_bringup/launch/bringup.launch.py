@@ -11,7 +11,8 @@ Started:
   web_video_server (images for the panel), rosbridge, and a static web server for
   the operator panel at http://127.0.0.1:8080 .
   With use_camera:=true also the D435 (realsense2_camera): colour and depth
-  aligned to colour under /camera/camera/... . The driver publishes the optical
+  aligned to colour under /camera/camera/... , and the coloured point cloud
+  /camera/camera/depth_registered/points (pointcloud.launch.py). The driver publishes the optical
   frames below camera_link; the URDF gives tool0 -> camera_link.
 All network services listen on 127.0.0.1 only.
 """
@@ -86,6 +87,14 @@ def generate_launch_description():
         }.items(),
         condition=IfCondition(LaunchConfiguration("use_camera")),
     )
+    # Coloured point cloud (depth_image_proc); computed only while the RViz
+    # "CameraPointCloud" display (off by default) is switched on.
+    pointcloud = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(get_package_share_directory("tewatashi_bringup"),
+                         "launch", "pointcloud.launch.py")),
+        condition=IfCondition(LaunchConfiguration("use_camera")),
+    )
 
     task_node = Node(
         package="tewatashi_task",
@@ -137,5 +146,5 @@ def generate_launch_description():
     )
 
     return LaunchDescription(
-        args + [driver, move_group, rviz, camera, task_node, sam3, viewer, video, rosbridge, panel_server, browser]
+        args + [driver, move_group, rviz, camera, pointcloud, task_node, sam3, viewer, video, rosbridge, panel_server, browser]
     )

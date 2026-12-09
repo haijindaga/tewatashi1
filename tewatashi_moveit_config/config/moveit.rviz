@@ -26,6 +26,22 @@ Visualization Manager:
       Scene Robot:
         Robot Alpha: 0.5
       Value: true
+    # Off by default: when on, depth_image_proc computes the cloud (CPU load).
+    - Class: rviz_default_plugins/PointCloud2
+      Name: CameraPointCloud
+      Enabled: false
+      Topic:
+        Value: /camera/camera/depth_registered/points
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Best Effort
+      Style: Points
+      Size (Pixels): 2
+      Color Transformer: RGB8
+      Decay Time: 0
+      Queue Size: 10
+      Value: false
   Global Options:
     Fixed Frame: world
   Tools:

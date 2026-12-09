@@ -196,14 +196,22 @@ ros2 bag record -o ~/bags/scene01 \
   /joint_states
 ```
 
-家では模擬ハードウェアで起動し、観察姿勢へ動かしてから、カメラの話題だけ再生します
-（`/joint_states` は記録の確認用。再生すると模擬ロボットとぶつかるので流さない）：
+家では、録画を再生してロボットの姿勢・カメラ画像・点群を RViz で見ます（ロボットもドライバも MoveIt も不要）。
+録画のフォルダ（`metadata.yaml` と `.db3` が入っている）を指定します：
 
 ```bash
-ros2 bag play ~/bags/scene01 --loop --topics \
-  /camera/camera/color/image_raw /camera/camera/color/camera_info \
-  /camera/camera/aligned_depth_to_color/image_raw /camera/camera/aligned_depth_to_color/camera_info
+sudo apt install ros-humble-depth-image-proc   # 初回だけ（rosdep install でも入る）
+ros2 launch tewatashi_bringup replay.launch.py bag:=$HOME/bags/desk_scene_02
 ```
+
+- 録画の時刻で再生し（`--clock`）、全ノードがその時刻を使う（`use_sim_time`）。ROS の録画再生の標準的なやり方
+- 再生するのは `/joint_states` とカメラの話題だけ。録画に入っている `/tf` `/tf_static` は古いカメラ位置なので流さず、
+  今の URDF（最新のキャリブレーション・机）から TF を計算し直す
+- 点群は `depth_image_proc`（image_pipeline）で深度とカラーから作る（`pointcloud.launch.py`）。実機でも同じ部品を使う
+- 遅いときは `rate:=0.5`。研究室のキャリブレーションファイルがあれば `kinematics_params_file:=<lab_calibration.yaml>` で mm 単位まで合う
+
+実機では `use_camera:=true` で起動すると点群も作られます。RViz の「CameraPointCloud」にチェックを入れると表示されます
+（重いので、ふだんは切ってある）。
 
 ## 安全のための設定（どこに何があるか）
 
