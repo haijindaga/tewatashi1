@@ -7,11 +7,18 @@ No robot, no driver, no MoveIt. Standard rosbag replay setup:
     /tf_static are NOT played: robot_state_publisher recomputes TF from the
     CURRENT URDF (latest hand-eye result, table), so an old recording is shown
     with the current calibration.
+  - The camera's own frames (camera_link -> camera_color_frame ->
+    camera_color_optical_frame) are normally published by the realsense
+    driver, which does not run here, so they are published as static
+    transforms with the values the driver published for this D435 (factory
+    extrinsics, read from desk_scene_02's /tf_static).
   - The point cloud comes from pointcloud.launch.py (depth_image_proc).
+  - Played once (after a 3 s delay so RViz is up); the last frame stays on
+    screen. loop:=true repeats it, but RViz resets at every restart.
 
 Usage:
   ros2 launch tewatashi_bringup replay.launch.py bag:=$HOME/bags/desk_scene_02
-  optional: rate:=0.5  kinematics_params_file:=<lab_calibration.yaml>
+  optional: rate:=0.5  loop:=true  kinematics_params_file:=<lab_calibration.yaml>
 """
 import os
 
@@ -41,11 +48,24 @@ def bag_player(context):
             f"bag folder not found: {bag} "
             "(give the folder that holds metadata.yaml and the .db3 file)")
     rate = LaunchConfiguration("rate").perform(context)
-    return [ExecuteProcess(
-        cmd=["ros2", "bag", "play", bag, "--clock", "--loop", "--rate", rate,
-             "--topics", *PLAYED_TOPICS],
-        output="screen",
-    )]
+    loop = LaunchConfiguration("loop").perform(context).lower() in ("true", "1")
+    cmd = ["ros2", "bag", "play", bag, "--clock", "--delay", "3.0", "--rate", rate]
+    if loop:
+        cmd.append("--loop")
+    return [ExecuteProcess(cmd=cmd + ["--topics", *PLAYED_TOPICS], output="screen")]
+
+
+def static_tf(parent, child, xyz, quat):
+    return Node(
+        package="tf2_ros",
+        executable="static_transform_publisher",
+        name=f"static_tf_{child}",
+        arguments=["--x", str(xyz[0]), "--y", str(xyz[1]), "--z", str(xyz[2]),
+                   "--qx", str(quat[0]), "--qy", str(quat[1]),
+                   "--qz", str(quat[2]), "--qw", str(quat[3]),
+                   "--frame-id", parent, "--child-frame-id", child],
+        parameters=[{"use_sim_time": True}],
+    )
 
 
 def generate_launch_description():
@@ -69,6 +89,14 @@ def generate_launch_description():
         launch_arguments={"use_sim_time": "true"}.items(),
     )
 
+    # Published by realsense2_camera for this D435 (see module docstring).
+    camera_frames = [
+        static_tf("camera_link", "camera_color_frame",
+                  (-0.000394, 0.014892, 0.000209), (0.005117, 0.000219, -0.00462, 0.999976)),
+        static_tf("camera_color_frame", "camera_color_optical_frame",
+                  (0.0, 0.0, 0.0), (-0.5, 0.5, -0.5, 0.5)),
+    ]
+
     rviz = Node(
         package="rviz2",
         executable="rviz2",
@@ -82,12 +110,14 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument("bag", description="rosbag folder (holds metadata.yaml)"),
         DeclareLaunchArgument("rate", default_value="1.0", description="playback speed"),
+        DeclareLaunchArgument("loop", default_value="false", description="repeat the bag"),
         DeclareLaunchArgument(
             "kinematics_params_file",
             default_value=PathJoinSubstitution(
                 [FindPackageShare("ur_description"), "config", "ur7e", "default_kinematics.yaml"]),
             description="robot calibration (lab_calibration.yaml for mm accuracy)"),
         robot_state_publisher,
+        *camera_frames,
         pointcloud,
         rviz,
         OpaqueFunction(function=bag_player),
