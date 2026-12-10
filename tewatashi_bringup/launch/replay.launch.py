@@ -56,9 +56,13 @@ def bag_player(context):
             "(give the folder that holds metadata.yaml and the .db3 file)")
     rate = LaunchConfiguration("rate").perform(context)
     loop = LaunchConfiguration("loop").perform(context).lower() in ("true", "1")
-    cmd = ["ros2", "bag", "play", bag, "--clock", "--delay", "3.0", "--rate", rate]
+    cmd = ["ros2", "bag", "play", bag, "--clock", "--rate", rate]
     if loop:
+        # --delay applies before every loop; with a short bag that would leave
+        # long gaps without images, so loop without it.
         cmd.append("--loop")
+    else:
+        cmd += ["--delay", "3.0"]  # once, so RViz is up
     return [ExecuteProcess(cmd=cmd + ["--topics", *PLAYED_TOPICS], output="screen")]
 
 

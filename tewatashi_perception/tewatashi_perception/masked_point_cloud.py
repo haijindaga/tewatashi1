@@ -24,7 +24,7 @@ import message_filters
 import numpy as np
 import rclpy
 from rclpy.node import Node
-from rclpy.qos import QoSProfile, ReliabilityPolicy
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import CameraInfo, Image, PointCloud2
 from sensor_msgs_py import point_cloud2
 
@@ -54,7 +54,10 @@ class MaskedPointCloud(Node):
         ]
         self._sync = message_filters.ApproximateTimeSynchronizer(subs, queue_size=10, slop=slop)
         self._sync.registerCallback(self._on_inputs)
-        self._pub = self.create_publisher(PointCloud2, output_topic, 10)
+        # Transient local: the last object cloud stays visible in RViz after a
+        # reset (e.g. rosbag loop); volatile subscribers still receive it.
+        latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self._pub = self.create_publisher(PointCloud2, output_topic, latched)
         self.get_logger().info(
             f"{depth_topic} + {mask_topic} -> {output_topic} "
             f"(depth {self._min_depth}-{self._max_depth} m, slop {slop} s)")
