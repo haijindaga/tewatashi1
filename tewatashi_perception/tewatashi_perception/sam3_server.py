@@ -15,6 +15,7 @@ import time
 
 import numpy as np
 import rclpy
+from rclpy.clock import Clock, ClockType
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.executors import ExternalShutdownException, MultiThreadedExecutor
 from rclpy.node import Node
@@ -70,7 +71,10 @@ class Sam3Server(Node):
         self.create_service(Trigger, "~/unload", self._on_unload, callback_group=group)
         self._debug_pub = self.create_publisher(Image, "~/debug_image", 1)
         self._last_debug = None
-        self.create_timer(1.0, self._republish_debug, callback_group=group)
+        # Steady clock: keeps republishing when a replayed bag (sim time) has
+        # ended, so a viewer opened later still gets the last result.
+        self.create_timer(1.0, self._republish_debug, callback_group=group,
+                          clock=Clock(clock_type=ClockType.STEADY_TIME))
         if self.get_parameter("preload").value:
             self._load()
         self.get_logger().info("ready (model is loaded at the first request)")
