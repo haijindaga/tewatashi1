@@ -3,16 +3,24 @@
 <package format="3">
   <name>tewatashi_perception</name>
   <version>0.1.0</version>
-  <description>Perception service nodes (SAM3, ...). Run with the perception venv.</description>
+  <description>Perception nodes: SAM3 segmentation, masked object point cloud, GraspGenX grasp candidates.</description>
   <maintainer email="todo@example.com">suzutaro</maintainer>
   <license>BSD-3-Clause</license>
 
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>isaac_ros_graspgenx_interfaces</exec_depend>
+  <exec_depend>message_filters</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
   <exec_depend>rclpy</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>sensor_msgs_py</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
   <exec_depend>std_srvs</exec_depend>
   <exec_depend>tewatashi_interfaces</exec_depend>
-  <!-- torch / transformers are not rosdep keys: installed into the venv from
-       requirements.txt (see README). -->
+  <exec_depend>tf2_ros_py</exec_depend>
+  <exec_depend>visualization_msgs</exec_depend>
+  <!-- torch / transformers / pyzmq / msgpack are installed into the venv from
+       requirements.txt (see README), not via rosdep. -->
 
   <export>
     <build_type>ament_python</build_type>

@@ -16,15 +16,22 @@ No robot, no driver, no MoveIt. Standard rosbag replay setup:
   - Played once (after a 3 s delay so RViz is up); the last frame stays on
     screen. loop:=true repeats it, but RViz resets at every restart.
 
+  - perception:=true also starts the perception nodes (SAM3, object point
+    cloud, GraspGenX) and the task node without motion; then run
+      ros2 service call /tewatashi_task/perceive std_srvs/srv/Trigger
+    (use loop:=true so that images keep coming).
+
 Usage:
   ros2 launch tewatashi_bringup replay.launch.py bag:=$HOME/bags/desk_scene_02
-  optional: rate:=0.5  loop:=true  kinematics_params_file:=<lab_calibration.yaml>
+  optional: rate:=0.5  loop:=true  perception:=true
+            kinematics_params_file:=<lab_calibration.yaml>
 """
 import os
 
 from launch import LaunchDescription
 from launch.actions import (DeclareLaunchArgument, ExecuteProcess,
                             IncludeLaunchDescription, OpaqueFunction)
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
@@ -97,6 +104,25 @@ def generate_launch_description():
                   (0.0, 0.0, 0.0), (-0.5, 0.5, -0.5, 0.5)),
     ]
 
+    perception = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(PathJoinSubstitution(
+            [FindPackageShare("tewatashi_bringup"), "launch", "perception.launch.py"])),
+        launch_arguments={"use_sim_time": "true"}.items(),
+        condition=IfCondition(LaunchConfiguration("perception")),
+    )
+    # Task node for the PERCEIVE machine only (no robot: no homing).
+    task_node = Node(
+        package="tewatashi_task",
+        executable="task_node",
+        name="tewatashi_task",
+        output="screen",
+        parameters=[
+            PathJoinSubstitution([FindPackageShare("tewatashi_task"), "config", "task.yaml"]),
+            {"use_sim_time": True, "home_on_startup": False, "use_fake_hardware": True},
+        ],
+        condition=IfCondition(LaunchConfiguration("perception")),
+    )
+
     rviz = Node(
         package="rviz2",
         executable="rviz2",
@@ -111,6 +137,8 @@ def generate_launch_description():
         DeclareLaunchArgument("bag", description="rosbag folder (holds metadata.yaml)"),
         DeclareLaunchArgument("rate", default_value="1.0", description="playback speed"),
         DeclareLaunchArgument("loop", default_value="false", description="repeat the bag"),
+        DeclareLaunchArgument("perception", default_value="false",
+                              description="start SAM3 / object cloud / GraspGenX and the task node"),
         DeclareLaunchArgument(
             "kinematics_params_file",
             default_value=PathJoinSubstitution(
@@ -119,6 +147,8 @@ def generate_launch_description():
         robot_state_publisher,
         *camera_frames,
         pointcloud,
+        perception,
+        task_node,
         rviz,
         OpaqueFunction(function=bag_player),
     ])

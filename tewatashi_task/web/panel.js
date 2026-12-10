@@ -144,6 +144,7 @@ function render() {
   $("btn-stop").disabled = !connected;
   $("btn-start").disabled = !ok || busy;
   $("btn-home").disabled = !ok || busy;
+  $("btn-perceive").disabled = !ok || busy;
   $("chk-approval").disabled = !ok || s.mode === "real";
 
   if (!ok) return;
@@ -171,6 +172,7 @@ function render() {
 $("btn-stop").onclick = () => trigger("stop");
 $("btn-start").onclick = () => trigger("start");
 $("btn-home").onclick = () => trigger("home");
+$("btn-perceive").onclick = () => trigger("perceive");
 $("btn-approve").onclick = () => trigger("approve");
 $("chk-approval").onchange = (e) =>
   call("set_require_approval", "std_srvs/srv/SetBool", { data: e.target.checked }, (res) => {

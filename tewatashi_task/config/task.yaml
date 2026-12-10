@@ -13,9 +13,20 @@ tewatashi_task:
     # Plan a motion to 'home' right after start-up (still waits for approval).
     home_on_startup: true
     image_topic: /camera/camera/color/image_raw
+    # Depth registered to the colour image (for the object point cloud).
+    depth_topic: /camera/camera/aligned_depth_to_color/image_raw
+    depth_info_topic: /camera/camera/aligned_depth_to_color/camera_info
+    # GraspGenX goal (Isaac ROS GenerateGrasps fields). Empty gripper_name =
+    # the grasp node's default_gripper_name (robotiq_2f_85). Values as in
+    # jikkenn1: 200 samples, top 100, no score threshold (-1).
+    grasp:
+      gripper_name: ""
+      num_grasps: 200
+      confidence_threshold: -1.0
+      top_k: 100
     # Object to segment. Can be changed while running:
     #   ros2 param set /tewatashi_task target_object mug
-    target_object: hammer
+    target_object: mug
     pose_names: [home, observe]
     pose:
       # Lab base pose [-90, -90, -90, -90, 90, -180] deg (= SRDF group_state 'home').

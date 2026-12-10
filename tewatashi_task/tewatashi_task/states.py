@@ -6,8 +6,10 @@ the arm (Motion), the operator approval gate and the status log.
 
 import threading
 
-from sensor_msgs.msg import Image
+from sensor_msgs.msg import CameraInfo, Image
 from yasmin import State
+
+from isaac_ros_graspgenx_interfaces.action import GenerateGrasps
 
 from tewatashi_task.motion import MotionError
 
@@ -56,47 +58,69 @@ class MoveToPose(State):
 
 
 class CaptureImage(State):
-    """Wait for one color image from the wrist camera.
+    """Wait for one colour image, plus the registered depth image and its
+    camera info (for the object point cloud) when they are published.
 
-    The image is kept in memory only (no files). Without a camera (mock runs)
-    the state reports no_camera after a timeout and the task goes on.
+    Kept in memory only (no files). Without a camera (mock runs) the state
+    reports no_camera after a timeout and the task goes on.
     """
 
-    def __init__(self, ctx, topic, timeout_sec=3.0):
+    def __init__(self, ctx, topic, depth_topic, depth_info_topic, timeout_sec=3.0):
         super().__init__([SUCCEEDED, NO_CAMERA, CANCELED])
         self._ctx = ctx
-        self._topic = topic
+        self._topics = (topic, depth_topic, depth_info_topic)
         self._timeout = timeout_sec
-        self.set_description(f"wait for one image on {topic}")
+        self.set_description(f"wait for one image on {topic} (+ depth)")
 
     def execute(self, blackboard):
         ctx = self._ctx
-        received = threading.Event()
-        holder = {}
+        topic, depth_topic, info_topic = self._topics
+        got = {}
+        events = {k: threading.Event() for k in ("color", "depth", "info")}
 
-        def on_image(msg):
-            holder["msg"] = msg
-            received.set()
+        def keep(key):
+            def callback(msg):
+                if key not in got:
+                    got[key] = msg
+                    events[key].set()
+            return callback
 
-        sub = ctx.node.create_subscription(
-            Image, self._topic, on_image, 1, callback_group=ctx.callback_group
-        )
+        subs = [
+            ctx.node.create_subscription(Image, topic, keep("color"), 1,
+                                         callback_group=ctx.callback_group),
+            ctx.node.create_subscription(Image, depth_topic, keep("depth"), 1,
+                                         callback_group=ctx.callback_group),
+            ctx.node.create_subscription(CameraInfo, info_topic, keep("info"), 1,
+                                         callback_group=ctx.callback_group),
+        ]
         try:
             ctx.log("画像を取得中")
             waited = 0.0
-            while waited < self._timeout:
+            while not events["color"].wait(0.1):
                 if self.is_canceled():
                     return CANCELED
-                if received.wait(0.1):
-                    msg = holder["msg"]
-                    ctx.set_latest_image(msg)
-                    ctx.log(f"画像を取得 ({msg.width}x{msg.height})")
-                    return SUCCEEDED
                 waited += 0.1
-            ctx.log(f"カメラ画像なし（{self._topic}）。この段階は飛ばします")
-            return NO_CAMERA
+                if waited >= self._timeout:
+                    ctx.log(f"カメラ画像なし（{topic}）。この段階は飛ばします")
+                    return NO_CAMERA
+            # Depth arrives at the same rate; give it up to one second more.
+            for _ in range(10):
+                if events["depth"].is_set() and events["info"].is_set():
+                    break
+                threading.Event().wait(0.1)
+            color = got["color"]
+            ctx.set_latest_image(color)
+            depth, info = got.get("depth"), got.get("info")
+            if depth is not None and info is not None:
+                ctx.set_latest_depth(depth, info)
+                ctx.log(f"画像を取得 ({color.width}x{color.height}、深度あり)")
+            else:
+                ctx.set_latest_depth(None, None)
+                ctx.log(f"画像を取得 ({color.width}x{color.height})。深度なし（把持候補は作れません）")
+            return SUCCEEDED
         finally:
-            ctx.node.destroy_subscription(sub)
+            for sub in subs:
+                ctx.node.destroy_subscription(sub)
 
 
 class SegmentObject(State):
@@ -142,4 +166,79 @@ class SegmentObject(State):
             return NOT_FOUND if "not found" in res.message else ABORTED
         ctx.set_latest_mask(res.mask, res.score)
         ctx.log(f"切り出し成功: {res.message}（パネルの「切り出し結果」に表示）")
+        if ctx.publish_snapshot(res.mask):
+            ctx.log("深度とマスクを送信（物体の点群を作成）")
         return SUCCEEDED
+
+
+class GenerateGraspCandidates(State):
+    """Ask the GraspGenX action for grasp candidates of the segmented object.
+
+    Interface: /graspgenx/generate_grasps (isaac_ros_graspgenx_interfaces/
+    GenerateGrasps, as in Isaac ROS). The goal names the snapshot's header, so
+    the grasps belong to this capture's object cloud. Candidates are only
+    generated and shown (RViz); choosing one is not done here.
+    """
+
+    def __init__(self, ctx, timeout_sec=180.0):
+        # The first call also loads the GraspGenX model, hence the long timeout.
+        super().__init__([SUCCEEDED, NOT_FOUND, ABORTED, CANCELED])
+        self._ctx = ctx
+        self._timeout = timeout_sec
+        self.set_description("GraspGenX: grasp candidates (no selection)")
+
+    def execute(self, blackboard):
+        ctx = self._ctx
+        header = ctx.snapshot_header()
+        if header is None:
+            ctx.log("把持候補: 深度またはマスクがありません。この段階は飛ばします")
+            return NOT_FOUND
+        client = ctx.grasp_client()
+        if not client.wait_for_server(timeout_sec=2.0):
+            ctx.log("把持候補: graspgenx ノードが起動していません", error=True)
+            return ABORTED
+        goal = GenerateGrasps.Goal()
+        goal.object.object_id = 1
+        goal.object.header = header
+        settings = ctx.grasp_settings()
+        goal.gripper_name = settings["gripper_name"]
+        goal.num_grasps = settings["num_grasps"]
+        goal.grasp_confidence_threshold = settings["threshold"]
+        goal.top_k_grasps = settings["top_k"]
+        goal.random_seed = 0
+        ctx.log("把持候補を生成中（初回はモデル読み込みで時間がかかります）")
+        send = client.send_goal_async(goal)
+        handle = self._wait(send)
+        if handle is None:
+            return CANCELED if self.is_canceled() else ABORTED
+        if not handle.accepted:
+            ctx.log("把持候補: 依頼が拒否されました", error=True)
+            return ABORTED
+        result = self._wait(handle.get_result_async(), cancel=handle)
+        if result is None:
+            return CANCELED if self.is_canceled() else ABORTED
+        res = result.result
+        candidates = res.object_result.candidates
+        ctx.set_grasp_candidates(candidates)
+        if not res.object_result.success or not candidates:
+            ctx.log(f"把持候補なし: {res.message}")
+            return NOT_FOUND
+        ctx.log(f"把持候補 {len(candidates)} 個（最高スコア {candidates[0].confidence:.2f}）。"
+                "RViz の GraspCandidates に表示")
+        return SUCCEEDED
+
+    def _wait(self, future, cancel=None):
+        waited = 0.0
+        while not future.done():
+            if self.is_canceled():
+                if cancel is not None:
+                    cancel.cancel_goal_async()
+                return None
+            if waited > self._timeout:
+                self._ctx.log("把持候補: 時間切れ", error=True)
+                if cancel is not None:
+                    cancel.cancel_goal_async()
+                return None
+            threading.Event().wait(0.1)
+            waited += 0.1
+        return future.result()

@@ -33,7 +33,6 @@ def generate_launch_description():
     control = get_package_share_directory("tewatashi_control")
     moveit = get_package_share_directory("tewatashi_moveit_config")
     task = get_package_share_directory("tewatashi_task")
-    perception = get_package_share_directory("tewatashi_perception")
 
     use_fake = LaunchConfiguration("use_fake_hardware")
     panel_port = LaunchConfiguration("panel_port")
@@ -50,6 +49,8 @@ def generate_launch_description():
         DeclareLaunchArgument("open_browser", default_value="true"),
         DeclareLaunchArgument("use_camera", default_value="false",
                               description="start the wrist D435 (realsense2_camera)"),
+        DeclareLaunchArgument("graspgenx_root", default_value="~/GraspGenX",
+                              description="official GraspGenX checkout"),
         DeclareLaunchArgument("use_perception", default_value="true",
                               description="start the perception nodes (needs the venv)"),
         DeclareLaunchArgument(
@@ -106,15 +107,17 @@ def generate_launch_description():
             {"use_fake_hardware": ParameterValue(use_fake, value_type=bool)},
         ],
     )
-    # Perception nodes run with the venv's Python (ROS docs: "Using Python
-    # Packages with ROS 2"); rclpy etc. still come from the sourced workspace.
-    sam3 = Node(
-        package="tewatashi_perception",
-        executable="sam3_server",
-        name="sam3_server",
-        output="screen",
-        prefix=[LaunchConfiguration("perception_python")],
-        parameters=[os.path.join(perception, "config", "sam3.yaml")],
+    # Perception (SAM3, object point cloud, GraspGenX). Python nodes run with
+    # the venv's Python (ROS docs: "Using Python Packages with ROS 2"); rclpy
+    # etc. still come from the sourced workspace.
+    perception_nodes = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(get_package_share_directory("tewatashi_bringup"),
+                         "launch", "perception.launch.py")),
+        launch_arguments={
+            "perception_python": LaunchConfiguration("perception_python"),
+            "graspgenx_root": LaunchConfiguration("graspgenx_root"),
+        }.items(),
         condition=IfCondition(LaunchConfiguration("use_perception")),
     )
     viewer = Node(
@@ -146,5 +149,5 @@ def generate_launch_description():
     )
 
     return LaunchDescription(
-        args + [driver, move_group, rviz, camera, pointcloud, task_node, sam3, viewer, video, rosbridge, panel_server, browser]
+        args + [driver, move_group, rviz, camera, pointcloud, task_node, perception_nodes, viewer, video, rosbridge, panel_server, browser]
     )

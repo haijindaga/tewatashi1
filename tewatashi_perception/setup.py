@@ -17,11 +17,13 @@ setup(
     zip_safe=True,
     maintainer="suzutaro",
     maintainer_email="todo@example.com",
-    description="Perception service nodes (SAM3, ...).",
+    description="Perception nodes: SAM3, masked point cloud, GraspGenX.",
     license="BSD-3-Clause",
     entry_points={
         "console_scripts": [
             "sam3_server = tewatashi_perception.sam3_server:main",
+            "masked_point_cloud = tewatashi_perception.masked_point_cloud:main",
+            "graspgenx_node = tewatashi_perception.graspgenx_node:main",
         ],
     },
 )

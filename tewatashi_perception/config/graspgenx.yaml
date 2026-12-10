@@ -1,0 +1,21 @@
+# Parameter names as in Isaac ROS GenerateGraspNode (isaac_ros_grasping
+# release-5.1) where they exist; the rest are for the official GraspGenX
+# ZMQ server used as the inference backend.
+graspgenx_generate_grasp_node:
+  ros__parameters:
+    origin_frame: base_link
+    default_gripper_name: robotiq_2f_85
+    min_object_points: 100
+    tf_timeout_sec: 2.0
+    inference_timeout_sec: 120.0   # the first request also loads the model
+    # Model grasp frame (GraspGenX gripper frame: +Z approach, +X closing)
+    # -> tool frame, [x, y, z, qx, qy, qz, qw]. Identity until the flange ->
+    # gripper base offset of the real gripper is measured.
+    grasp_pose_tool: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+    planner: graspmoe
+    cloud_wait_sec: 5.0
+    viz_top_k: 20
+    server_host: 127.0.0.1
+    server_port: 5556
+    graspgenx_root: ~/GraspGenX
+    graspgenx_python: ~/GraspGenX/.venv/bin/python

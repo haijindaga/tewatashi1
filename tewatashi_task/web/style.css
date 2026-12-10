@@ -73,6 +73,9 @@ button.big:disabled { opacity: 0.35; cursor: not-allowed; }
 .stop { background: var(--stop); padding: 22px !important; font-size: 22px !important; }
 .start { background: var(--start); }
 .home { background: var(--home); }
+.perceive { width: 100%; margin-top: 8px; padding: 10px; font-size: 15px;
+  background: #fff; color: #333; border: 1px solid #bbb; border-radius: 8px; }
+.perceive:disabled { opacity: 0.5; }
 .approve { background: var(--approve); }
 .row { display: flex; gap: 10px; }
 

@@ -1,0 +1,12 @@
+# Same parameters and values as Isaac ROS PointCloudXYZMaskedNode in NVIDIA's
+# GraspGenX quickstart (isaac_ros_grasping release-5.1).
+masked_point_cloud:
+  ros__parameters:
+    depth_topic: /tewatashi/snapshot/depth
+    camera_info_topic: /tewatashi/snapshot/camera_info
+    segmentation_mask_topic: /tewatashi/snapshot/mask
+    output_topic: /graspgenx/segmented_object_cloud
+    input_qos: DEFAULT
+    min_depth_m: 0.05
+    max_depth_m: 2.0
+    sync_slop_sec: 0.5

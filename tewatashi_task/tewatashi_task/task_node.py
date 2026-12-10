@@ -5,6 +5,8 @@ Started once (from tewatashi_bringup) and then driven by the operator:
   ~/start   std_srvs/Trigger  run the task state machine from the beginning
   ~/stop    std_srvs/Trigger  cancel the running state machine and stop the arm
   ~/home    std_srvs/Trigger  move to the 'home' pose (only when idle)
+  ~/perceive std_srvs/Trigger capture -> SAM3 -> grasp candidates, no motion
+                              (also usable with rosbag replay)
   ~/approve std_srvs/Trigger  approve the motion that is waiting
   ~/set_require_approval std_srvs/SetBool
                               ask before every motion (cannot be turned off on
@@ -23,11 +25,13 @@ import time
 
 import rclpy
 from rcl_interfaces.msg import ParameterDescriptor
+from rclpy.action import ActionClient
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup, ReentrantCallbackGroup
 from rclpy.executors import ExternalShutdownException, MultiThreadedExecutor
 from rclpy.node import Node
 from moveit_msgs.srv import GetMotionPlan
 from rclpy.qos import DurabilityPolicy, QoSProfile
+from sensor_msgs.msg import CameraInfo, Image
 from std_msgs.msg import String
 from std_srvs.srv import SetBool, Trigger
 from yasmin import Blackboard, StateMachine
@@ -41,9 +45,11 @@ DEFAULT_POSES = {
     "home": [-1.5708, -1.5708, -1.5708, -1.5708, 1.5708, -3.14159],
     "observe": [-0.0097, -1.5744, -1.5786, -1.5841, 1.5723, -3.1542],
 }
+from isaac_ros_graspgenx_interfaces.action import GenerateGrasps
 from tewatashi_interfaces.srv import Segment
 from tewatashi_task.states import (
-    ABORTED, CANCELED, NO_CAMERA, NOT_FOUND, SUCCEEDED, CaptureImage, MoveToPose, SegmentObject,
+    ABORTED, CANCELED, NO_CAMERA, NOT_FOUND, SUCCEEDED, CaptureImage, GenerateGraspCandidates,
+    MoveToPose, SegmentObject,
 )
 
 DONE = "done"
@@ -77,6 +83,34 @@ class TaskContext:
     def set_latest_mask(self, mask, score):
         self._owner.latest_mask = mask
         self._owner.latest_mask_score = score
+
+    def set_latest_depth(self, depth, info):
+        self._owner.latest_depth = depth
+        self._owner.latest_depth_info = info
+        self._owner.snapshot = None
+
+    def publish_snapshot(self, mask):
+        """Publish depth, camera info and mask with one header (the depth's),
+        for the masked point cloud node. False if there is no depth."""
+        return self._owner.publish_snapshot(mask)
+
+    def snapshot_header(self):
+        return self._owner.snapshot
+
+    def grasp_client(self):
+        return self._owner.grasp_client
+
+    def grasp_settings(self):
+        g = self._owner.get_parameter
+        return {
+            "gripper_name": g("grasp.gripper_name").value,
+            "num_grasps": int(g("grasp.num_grasps").value),
+            "threshold": float(g("grasp.confidence_threshold").value),
+            "top_k": int(g("grasp.top_k").value),
+        }
+
+    def set_grasp_candidates(self, candidates):
+        self._owner.grasp_candidates = list(candidates)
 
     def target_object(self):
         # Read at every run, so `ros2 param set /tewatashi_task target_object ...`
@@ -121,6 +155,15 @@ class TaskNode(Node):
         self.declare_parameter("require_approval", True)
         self.declare_parameter("home_on_startup", True)
         self.declare_parameter("image_topic", "/camera/camera/color/image_raw")
+        self.declare_parameter("depth_topic", "/camera/camera/aligned_depth_to_color/image_raw")
+        self.declare_parameter(
+            "depth_info_topic", "/camera/camera/aligned_depth_to_color/camera_info")
+        # GraspGenX goal (same meaning as Isaac ROS GenerateGrasps):
+        # empty gripper_name = the grasp node's default_gripper_name.
+        self.declare_parameter("grasp.gripper_name", "")
+        self.declare_parameter("grasp.num_grasps", 200)
+        self.declare_parameter("grasp.confidence_threshold", -1.0)
+        self.declare_parameter("grasp.top_k", 100)
         self.declare_parameter("target_object", "hammer")
         self.declare_parameter("pose_names", ["home", "observe"])
         # Poses are joint angles in RADIANS (task.yaml). Declared with dynamic
@@ -158,12 +201,25 @@ class TaskNode(Node):
         self._worker = None
 
         self.ctx = TaskContext(self)
-        image_topic = p("image_topic").value
-        self.task_sm = self._build_task_sm(image_topic)
+        self.latest_depth = None
+        self.latest_depth_info = None
+        self.snapshot = None
+        self.grasp_candidates = []
+        self._snap_pubs = (
+            self.create_publisher(Image, "/tewatashi/snapshot/depth", 1),
+            self.create_publisher(CameraInfo, "/tewatashi/snapshot/camera_info", 1),
+            self.create_publisher(Image, "/tewatashi/snapshot/mask", 1),
+        )
+        self.grasp_client = ActionClient(
+            self, GenerateGrasps, "/graspgenx/generate_grasps", callback_group=self.motion_group)
+        topics = (p("image_topic").value, p("depth_topic").value, p("depth_info_topic").value)
+        self.task_sm = self._build_task_sm(topics)
         self.home_sm = self._build_home_sm()
+        self.perceive_sm = self._build_perceive_sm(topics)
         self._viewers = [
             YasminViewerPub(self.task_sm, "TASK", node=self),
             YasminViewerPub(self.home_sm, "HOME", node=self),
+            YasminViewerPub(self.perceive_sm, "PERCEIVE", node=self),
         ]
 
         status_qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
@@ -172,6 +228,7 @@ class TaskNode(Node):
         self.create_service(Trigger, "~/start", self._on_start, callback_group=srv_group)
         self.create_service(Trigger, "~/stop", self._on_stop, callback_group=srv_group)
         self.create_service(Trigger, "~/home", self._on_home, callback_group=srv_group)
+        self.create_service(Trigger, "~/perceive", self._on_perceive, callback_group=srv_group)
         self.create_service(Trigger, "~/approve", self._on_approve, callback_group=srv_group)
         self.create_service(
             SetBool, "~/set_require_approval", self._on_set_approval, callback_group=srv_group
@@ -212,7 +269,7 @@ class TaskNode(Node):
         return poses, errors
 
     # ---------------------------------------------------------------- machines
-    def _build_task_sm(self, image_topic):
+    def _build_task_sm(self, topics):
         sm = StateMachine(outcomes=[DONE, FAILED, CANCELED])
         sm.add_state(
             "GO_HOME", MoveToPose(self.ctx, "home"),
@@ -223,19 +280,45 @@ class TaskNode(Node):
             transitions={SUCCEEDED: "CAPTURE", ABORTED: FAILED, CANCELED: CANCELED},
         )
         sm.add_state(
-            "CAPTURE", CaptureImage(self.ctx, image_topic),
+            "CAPTURE", CaptureImage(self.ctx, *topics),
             transitions={SUCCEEDED: "SEGMENT", NO_CAMERA: "RETURN_HOME", CANCELED: CANCELED},
         )
-        # Part estimation, grasp candidates, decision (carry directly / place
-        # and regrasp) and handover states will be inserted after SEGMENT.
         sm.add_state(
             "SEGMENT", SegmentObject(self.ctx),
+            transitions={SUCCEEDED: "GRASPS", NOT_FOUND: "RETURN_HOME",
+                         ABORTED: "RETURN_HOME", CANCELED: CANCELED},
+        )
+        # Part estimation, grasp selection, decision (carry directly / place
+        # and regrasp) and handover states will be inserted after GRASPS.
+        sm.add_state(
+            "GRASPS", GenerateGraspCandidates(self.ctx),
             transitions={SUCCEEDED: "RETURN_HOME", NOT_FOUND: "RETURN_HOME",
                          ABORTED: "RETURN_HOME", CANCELED: CANCELED},
         )
         sm.add_state(
             "RETURN_HOME", MoveToPose(self.ctx, "home"),
             transitions={SUCCEEDED: DONE, ABORTED: FAILED, CANCELED: CANCELED},
+        )
+        sm.set_sigint_handler(False)
+        return sm
+
+    def _build_perceive_sm(self, topics):
+        """Perception only (no motion): for checking at the current pose and
+        for rosbag replay."""
+        sm = StateMachine(outcomes=[DONE, FAILED, CANCELED])
+        sm.add_state(
+            "CAPTURE", CaptureImage(self.ctx, *topics),
+            transitions={SUCCEEDED: "SEGMENT", NO_CAMERA: FAILED, CANCELED: CANCELED},
+        )
+        sm.add_state(
+            "SEGMENT", SegmentObject(self.ctx),
+            transitions={SUCCEEDED: "GRASPS", NOT_FOUND: FAILED,
+                         ABORTED: FAILED, CANCELED: CANCELED},
+        )
+        sm.add_state(
+            "GRASPS", GenerateGraspCandidates(self.ctx),
+            transitions={SUCCEEDED: DONE, NOT_FOUND: FAILED,
+                         ABORTED: FAILED, CANCELED: CANCELED},
         )
         sm.set_sigint_handler(False)
         return sm
@@ -296,6 +379,28 @@ class TaskNode(Node):
     def _on_home(self, _req, res):
         res.success, res.message = self._run("HOME", self.home_sm)
         return res
+
+    def _on_perceive(self, _req, res):
+        res.success, res.message = self._run("PERCEIVE", self.perceive_sm)
+        return res
+
+    def publish_snapshot(self, mask):
+        depth, info = self.latest_depth, self.latest_depth_info
+        if depth is None or info is None:
+            return False
+        if (mask.width, mask.height) != (depth.width, depth.height):
+            self.add_log(
+                f"マスク {mask.width}x{mask.height} と深度 {depth.width}x{depth.height} の大きさが"
+                "違うため、物体の点群は作れません", error=True)
+            return False
+        mask.header = depth.header
+        info.header = depth.header
+        depth_pub, info_pub, mask_pub = self._snap_pubs
+        depth_pub.publish(depth)
+        info_pub.publish(info)
+        mask_pub.publish(mask)
+        self.snapshot = depth.header
+        return True
 
     def _on_stop(self, _req, res):
         with self._lock:

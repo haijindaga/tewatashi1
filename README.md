@@ -18,9 +18,10 @@ UR7e（PolyScope 5）＋ Robotiq 2F-85 ＋ RealSense D435（グリッパ取付�
 | `tewatashi_control` | ur_robot_driver を包む起動 launch。関節範囲を狭めた `joint_limits.yaml` |
 | `tewatashi_moveit_config` | MoveIt 設定（OMPL / Pilz / CHOMP）。初期姿勢 `home` |
 | `tewatashi_task` | 常駐するタスクノード（YASMIN の状態機械）と操作パネル（Web） |
-| `tewatashi_perception` | 認識のサービスノード（いまは SAM3）。専用の venv の Python で動く |
+| `tewatashi_perception` | 認識ノード：SAM3（切り出し）、物体の点群（深度＋マスク）、GraspGenX（把持候補）。SAM3 と GraspGenX のクライアントは専用の venv の Python で動く |
 | `tewatashi_interfaces` | タスクと認識ノードの間のサービス定義 |
 | `tewatashi_bringup` | 全部を 1 コマンドで起動する launch |
+| `third_party/isaac_ros_graspgenx_interfaces` | NVIDIA Isaac ROS Grasping（release-5.1）の把持のメッセージ・アクション定義（Apache-2.0、変更点は NOTICE.md） |
 
 ## 前提
 
@@ -149,6 +150,50 @@ RViz の MotionPlanning パネルで：
 
 速度・加速度は既定で 10%（`joint_limits.yaml` の scaling 0.1）。
 
+## 把持候補（SAM3 → 物体の点群 → GraspGenX）
+
+流れ（候補を作って表示するところまで。どれを選ぶかはまだしない）：
+
+1. `CAPTURE`：カラー画像と、カラーに合わせた深度画像を 1 枚ずつ取る
+2. `SEGMENT`：SAM3 で `target_object`（task.yaml、既定 `mug`）を切り出し、深度・カメラ情報・マスクを同じヘッダで
+   `/tewatashi/snapshot/*` に流す
+3. `masked_point_cloud`：深度＋マスク → 物体の点群 `/graspgenx/segmented_object_cloud`
+4. `GRASPS`：アクション `/graspgenx/generate_grasps` → 候補（姿勢＋スコア）。RViz の「GraspCandidates」に上位 20 個を赤→緑で表示
+
+作法：ROS 側の形は NVIDIA の Isaac ROS Grasping（GraspGenX の ROS 2 版）と同じ
+（メッセージ・アクション定義、話題名、パラメータ名、点群作成とグリッパ候補の 2 ノードに分ける構成）。
+Isaac ROS Grasping は ROS 2 Lyrical / Jetson 専用なので、推論部分は GraspGenX が x86 GPU 向けに用意している
+公式の ZMQ サーバ（`client-server/graspgenx_server.py`）を使い、ドキュメントどおりの通信形式で呼ぶ（jikkenn1 と同じ使い方）。
+候補は届くか・ぶつかるかを確認していない（Isaac ROS と同じ。腕の衝突は MoveIt が見る）。
+
+準備（最初に 1 回）：
+
+```bash
+# GraspGenX のクライアントに必要なもの（venv に入れる）
+~/projects/handover_ws/venv_perception/bin/pip install pyzmq==27.3.0 msgpack==1.2.4 msgpack-numpy==0.4.8
+cd ~/projects/handover_ws
+rosdep install --from-paths src --ignore-src -y
+colcon build --symlink-install
+```
+
+GraspGenX 本体は `~/GraspGenX`（jikkenn1 で使っていたもの。`.venv` とチェックポイント
+`ext/graspgenx_checkpoints/release` がある）を使います。別の場所なら `graspgenx_root:=<場所>`。
+見つからないときは把持候補だけ無効になり、ほかは動きます。
+
+家で録画から試す（ロボット不要）：
+
+```bash
+ros2 launch tewatashi_bringup replay.launch.py bag:=<録画のフォルダ> perception:=true loop:=true
+# 別のターミナルで（SAM3 と GraspGenX の起動を 20 秒ほど待ってから）
+ros2 service call /tewatashi_task/perceive std_srvs/srv/Trigger
+```
+
+実機では、いつもの bringup（`use_camera:=true`）で、パネルの「認識だけ（動かない）」か「スタート」。
+
+手先の座標への変換（`grasp_pose_tool`、`tewatashi_perception/config/graspgenx.yaml`）はまだ単位変換のまま。
+候補の姿勢は GraspGenX のグリッパの根元（+Z が近づく向き、+X が指の閉じる向き）。
+実際に動かす前に、フランジ → グリッパの根元のずれを実測して入れる。
+
 ## ハンドアイキャリブレーション（手先カメラの位置を求める）
 
 easy_handeye2（eye-in-hand、OpenCV の Tsai 法など）と aruco_opencv の ArUco グリッドボードで、
@@ -260,4 +305,4 @@ ros2 launch tewatashi_moveit_config setup_assistant.launch.py
 
 ## ライセンス
 
-BSD-3-Clause（SAM3 のモデル自体は Meta の SAM License）。UR 公式チュートリアル、ur_description、roslibjs 由来の部分は `third_party/` のライセンスに従います。
+BSD-3-Clause（SAM3 のモデル自体は Meta の SAM License、GraspGenX は NVIDIA のライセンス）。`third_party/isaac_ros_graspgenx_interfaces` は Apache-2.0。UR 公式チュートリアル、ur_description、roslibjs 由来の部分は `third_party/` のライセンスに従います。

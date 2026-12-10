@@ -5,3 +5,8 @@ numpy<2            # ROS Humble expects NumPy 1.x
 pillow>=9.1        # Ubuntu 22.04 ships Pillow 9.0, too old for transformers
 transformers==5.20.2
 accelerate==1.15.0
+# GraspGenX client (graspgenx_node): the documented client-side deps of the
+# official GraspGenX ZMQ server (GraspGenX pyproject.toml, extra "serve").
+pyzmq==27.3.0
+msgpack==1.2.4
+msgpack-numpy==0.4.8
