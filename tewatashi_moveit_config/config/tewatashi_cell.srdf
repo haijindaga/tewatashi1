@@ -41,9 +41,6 @@
     <!-- Robot base on the table (as in the official tutorial) -->
     <disable_collisions link1="table" link2="base_link_inertia" reason="Adjacent"/>
     <disable_collisions link1="table" link2="shoulder_link" reason="Never"/>
-    <disable_collisions link1="robot_stand" link2="base_link_inertia" reason="Adjacent"/>
-    <disable_collisions link1="robot_stand" link2="shoulder_link" reason="Never"/>
-    <disable_collisions link1="robot_stand" link2="table" reason="Never"/>
 
     <!-- Gripper and camera are rigidly attached to the flange -->
     <disable_collisions link1="wrist_3_link" link2="gripper_body" reason="Adjacent"/>
