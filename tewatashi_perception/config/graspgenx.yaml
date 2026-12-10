@@ -15,6 +15,10 @@ graspgenx_generate_grasp_node:
     planner: graspmoe
     cloud_wait_sec: 5.0
     viz_top_k: 20
+    # RViz: all candidates in one colour (green). true = red (lowest shown)
+    # -> green (highest shown) by GraspGenX score.
+    viz_color_by_score: false
+    viz_color: [0.1, 0.8, 0.2]
     server_host: 127.0.0.1
     server_port: 5556
     graspgenx_root: ~/GraspGenX

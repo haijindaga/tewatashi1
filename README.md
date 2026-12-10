@@ -158,7 +158,7 @@ RViz の MotionPlanning パネルで：
 2. `SEGMENT`：SAM3 で `target_object`（task.yaml、既定 `mug`）を切り出し、深度・カメラ情報・マスクを同じヘッダで
    `/tewatashi/snapshot/*` に流す
 3. `masked_point_cloud`：深度＋マスク → 物体の点群 `/graspgenx/segmented_object_cloud`
-4. `GRASPS`：アクション `/graspgenx/generate_grasps` → 候補（姿勢＋スコア）。RViz の「GraspCandidates」に上位 20 個を赤→緑で表示
+4. `GRASPS`：アクション `/graspgenx/generate_grasps` → 候補（姿勢＋スコア）。RViz の「GraspCandidates」に上位 20 個を緑で表示（`viz_color_by_score: true` でスコア順に赤→緑）
 
 作法：ROS 側の形は NVIDIA の Isaac ROS Grasping（GraspGenX の ROS 2 版）と同じ
 （メッセージ・アクション定義、話題名、パラメータ名、点群作成とグリッパ候補の 2 ノードに分ける構成）。

@@ -23,7 +23,8 @@ Poses: GraspGenX gripper frame (+Z approach, +X closing direction), moved to
 origin_frame with TF, then multiplied by grasp_pose_tool. Candidates are NOT
 checked for reachability or collision (MoveIt does that), as in Isaac ROS.
 Also publishes /graspgenx/grasp_markers (MarkerArray) for RViz: the best
-viz_top_k candidates, red (lowest shown) to green (highest).
+viz_top_k candidates, in one colour (viz_color), or red (lowest shown) to
+green (highest) with viz_color_by_score.
 """
 
 import json
@@ -89,6 +90,9 @@ class GraspGenXNode(Node):
         self.planner = p("planner", "graspmoe").value
         self.cloud_wait = float(p("cloud_wait_sec", 5.0).value)
         self.viz_top_k = int(p("viz_top_k", 20).value)
+        # RViz colour: one colour (default green), or red->green by score.
+        self.viz_color_by_score = bool(p("viz_color_by_score", False).value)
+        self.viz_color = [float(c) for c in p("viz_color", [0.1, 0.8, 0.2]).value]
         self.server = (p("server_host", "127.0.0.1").value, int(p("server_port", 5556).value))
         self.graspgenx_python = os.path.expanduser(
             p("graspgenx_python", "~/GraspGenX/.venv/bin/python").value)
@@ -310,7 +314,10 @@ class GraspGenXNode(Node):
                 m.action = Marker.ADD
                 m.pose = self._pose(poses[i] @ np.linalg.inv(self.t_grasp_tool))
                 m.scale.x = 0.003
-                r, g, b = score_color(float(scores[i]), low, high)
+                if self.viz_color_by_score:
+                    r, g, b = score_color(float(scores[i]), low, high)
+                else:
+                    r, g, b = self.viz_color
                 m.color = ColorRGBA(r=r, g=g, b=b, a=1.0)
                 for a, b2 in lines:
                     m.points.append(Point(x=a[0], y=a[1], z=a[2]))
