@@ -17,9 +17,10 @@ No robot, no driver, no MoveIt. Standard rosbag replay setup:
     screen. loop:=true repeats it, but RViz resets at every restart.
 
   - perception:=true also starts the perception nodes (SAM3, object point
-    cloud, GraspGenX) and the task node without motion; then run
-      ros2 service call /tewatashi_task/perceive std_srvs/srv/Trigger
-    (use loop:=true so that images keep coming).
+    cloud, GraspGenX) and the task node without motion, requests
+    /tewatashi_task/perceive after 8 s, and plays the bag once after 20 s
+    (no loop: a looping short bag makes time jump back and RViz reset
+    constantly). CAPTURE waits up to 120 s for the first image.
 
 Usage:
   ros2 launch tewatashi_bringup replay.launch.py bag:=$HOME/bags/desk_scene_02
@@ -30,7 +31,7 @@ import os
 
 from launch import LaunchDescription
 from launch.actions import (DeclareLaunchArgument, ExecuteProcess,
-                            IncludeLaunchDescription, OpaqueFunction)
+                            IncludeLaunchDescription, OpaqueFunction, TimerAction)
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
@@ -56,13 +57,16 @@ def bag_player(context):
             "(give the folder that holds metadata.yaml and the .db3 file)")
     rate = LaunchConfiguration("rate").perform(context)
     loop = LaunchConfiguration("loop").perform(context).lower() in ("true", "1")
+    perception = LaunchConfiguration("perception").perform(context).lower() in ("true", "1")
     cmd = ["ros2", "bag", "play", bag, "--clock", "--rate", rate]
-    if loop:
+    if loop and not perception:
         # --delay applies before every loop; with a short bag that would leave
         # long gaps without images, so loop without it.
         cmd.append("--loop")
     else:
-        cmd += ["--delay", "3.0"]  # once, so RViz is up
+        # Once. Perception: after the perceive request (8 s), so that CAPTURE
+        # is already waiting; otherwise just after RViz is up.
+        cmd += ["--delay", "20.0" if perception else "3.0"]
     return [ExecuteProcess(cmd=cmd + ["--topics", *PLAYED_TOPICS], output="screen")]
 
 
@@ -122,8 +126,16 @@ def generate_launch_description():
         output="screen",
         parameters=[
             PathJoinSubstitution([FindPackageShare("tewatashi_task"), "config", "task.yaml"]),
-            {"use_sim_time": True, "home_on_startup": False, "use_fake_hardware": True},
+            {"use_sim_time": True, "home_on_startup": False, "use_fake_hardware": True,
+             "capture_timeout_sec": 120.0},
         ],
+        condition=IfCondition(LaunchConfiguration("perception")),
+    )
+    perceive_request = TimerAction(
+        period=8.0,
+        actions=[ExecuteProcess(
+            cmd=["ros2", "service", "call", "/tewatashi_task/perceive", "std_srvs/srv/Trigger"],
+            output="screen")],
         condition=IfCondition(LaunchConfiguration("perception")),
     )
 
@@ -140,7 +152,8 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument("bag", description="rosbag folder (holds metadata.yaml)"),
         DeclareLaunchArgument("rate", default_value="1.0", description="playback speed"),
-        DeclareLaunchArgument("loop", default_value="false", description="repeat the bag"),
+        DeclareLaunchArgument("loop", default_value="false",
+                              description="repeat the bag (ignored with perception:=true)"),
         DeclareLaunchArgument("perception", default_value="false",
                               description="start SAM3 / object cloud / GraspGenX and the task node"),
         DeclareLaunchArgument(
@@ -153,6 +166,7 @@ def generate_launch_description():
         pointcloud,
         perception,
         task_node,
+        perceive_request,
         rviz,
         OpaqueFunction(function=bag_player),
     ])

@@ -183,10 +183,11 @@ GraspGenX 本体は `~/GraspGenX`（jikkenn1 で使っていたもの。`.venv` 
 家で録画から試す（ロボット不要）：
 
 ```bash
-ros2 launch tewatashi_bringup replay.launch.py bag:=<録画のフォルダ> perception:=true loop:=true
-# 別のターミナルで（SAM3 と GraspGenX の起動を 20 秒ほど待ってから）
-ros2 service call /tewatashi_task/perceive std_srvs/srv/Trigger
+ros2 launch tewatashi_bringup replay.launch.py bag:=<録画のフォルダ> perception:=true
 ```
+
+8 秒後に認識（`/tewatashi_task/perceive`）を自動で依頼し、20 秒後に録画を 1 回だけ再生します
+（短い録画を繰り返すと時刻が巻き戻るたびに RViz がリセットされるので、繰り返さない）。
 
 実機では、いつもの bringup（`use_camera:=true`）で、パネルの「認識だけ（動かない）」か「スタート」。
 

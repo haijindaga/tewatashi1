@@ -155,6 +155,9 @@ class TaskNode(Node):
         self.declare_parameter("require_approval", True)
         self.declare_parameter("home_on_startup", True)
         self.declare_parameter("image_topic", "/camera/camera/color/image_raw")
+        # How long CAPTURE waits for an image (long in rosbag replay, where the
+        # bag starts after the request).
+        self.declare_parameter("capture_timeout_sec", 3.0)
         self.declare_parameter("depth_topic", "/camera/camera/aligned_depth_to_color/image_raw")
         self.declare_parameter(
             "depth_info_topic", "/camera/camera/aligned_depth_to_color/camera_info")
@@ -212,7 +215,8 @@ class TaskNode(Node):
         )
         self.grasp_client = ActionClient(
             self, GenerateGrasps, "/graspgenx/generate_grasps", callback_group=self.motion_group)
-        topics = (p("image_topic").value, p("depth_topic").value, p("depth_info_topic").value)
+        topics = (p("image_topic").value, p("depth_topic").value, p("depth_info_topic").value,
+                  float(p("capture_timeout_sec").value))
         self.task_sm = self._build_task_sm(topics)
         self.home_sm = self._build_home_sm()
         self.perceive_sm = self._build_perceive_sm(topics)
